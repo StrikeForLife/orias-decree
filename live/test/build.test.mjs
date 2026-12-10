@@ -19,7 +19,7 @@ test('live build replaces offline storage and keeps every resource command conne
   assert(app.includes("$('#undo').onclick = undoResource"));
   assert(app.includes('queuePrivate(selected, key, e.target.value)'));
   assert(app.includes("import('./owner-console.js')"));
-  for (const kind of ['damage', 'temp', 'pray', 'settle', 'stop', 'stabilize']) {
+  for (const kind of ['damage', 'temp', 'pray', 'settle', 'stop', 'stabilize', 'deathSave']) {
     assert(app.includes(`kind: '${kind}'`), `Missing live command: ${kind}`);
   }
   assert(app.includes('protectUI();'));

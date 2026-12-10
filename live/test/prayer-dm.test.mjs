@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './fixtures/api-fixture.mjs';
+import { addCampaignDefinitions } from './fixtures/campaign-definitions.mjs';
 const row = (db) => db.raw.prepare("SELECT * FROM characters WHERE id='hero'").get();
 
 test('prayer records a selected owned belief, rejects foreign choices, and remains replay-safe', async () => {
   const { db, request } = await setup();
   try {
+    addCampaignDefinitions(db);
     db.raw.exec(
       "UPDATE characters SET sheet=json_set(sheet,'$.Beliefs','faith , legacy-faith') WHERE id='hero'",
     );
@@ -15,7 +17,7 @@ test('prayer records a selected owned belief, rejects foreign choices, and remai
         (
           await request('owner', '/api/characters/hero/resource', 'POST', {
             operationId: crypto.randomUUID(),
-            command: { kind: 'pray', beliefId },
+            command: { kind: 'pray', beliefId, confirmed: true },
           })
         ).status,
         400,
@@ -23,7 +25,7 @@ test('prayer records a selected owned belief, rejects foreign choices, and remai
     assert.deepEqual(row(db), before);
     const action = {
       operationId: 'chosen-prayer-123',
-      command: { kind: 'pray', beliefId: 'legacy-faith' },
+      command: { kind: 'pray', beliefId: 'faith', petition: 'PRIVATE-PRAYER', confirmed: true },
     };
     const first = await (
       await request('owner', '/api/characters/hero/resource', 'POST', action)
@@ -36,8 +38,23 @@ test('prayer records a selected owned belief, rejects foreign choices, and remai
     assert.equal(replay.replayed, true);
     assert.equal(replay.state.will, 1);
     assert.equal(
-      JSON.parse(db.raw.prepare('SELECT request FROM operations').get().request).beliefId,
-      'legacy-faith',
+      db.raw.prepare('SELECT request FROM operations').get().request,
+      JSON.stringify({ kind: 'pray', beliefId: 'faith', confirmed: true }),
+    );
+    // A payment from an earlier preview can still be resumed and replayed without exposing its text.
+    db.raw
+      .prepare('UPDATE operations SET request=? WHERE id=?')
+      .run(JSON.stringify(action.command), action.operationId);
+    assert.equal(
+      (
+        await (
+          await request('owner', '/api/characters/hero/resource', 'POST', {
+            ...action,
+            command: { kind: 'pray', beliefId: 'faith', confirmed: true },
+          })
+        ).json()
+      ).replayed,
+      true,
     );
     assert.equal(
       (
@@ -52,8 +69,104 @@ test('prayer records a selected owned belief, rejects foreign choices, and remai
       operationId: 'legacy-pray-123',
       command: { kind: 'pray' },
     });
-    assert.equal(legacy.status, 200);
-    assert.equal((await legacy.json()).state.will, 0);
+    assert.equal(legacy.status, 400);
+    assert.equal(
+      (
+        await request('owner', '/api/characters/hero/resource', 'POST', {
+          operationId: 'unresolved-check',
+          command: { kind: 'pray', beliefId: 'faith', confirmed: true },
+        })
+      ).status,
+      409,
+    );
+    const reopened = await (await request('owner', '/api/characters/hero/prayer')).json();
+    assert.deepEqual(reopened.pending, { id: action.operationId, beliefId: 'faith' });
+    assert.equal((await request('other', '/api/characters/hero/prayer')).status, 403);
+    const checked = {
+      operationId: 'resolve-outside-8',
+      command: { kind: 'prayerResult', prayerId: action.operationId, total: 8 },
+    };
+    const resolved = await (
+      await request('owner', '/api/characters/hero/resource', 'POST', checked)
+    ).json();
+    assert.equal(resolved.state.will, 1);
+    assert.equal(
+      (await (await request('owner', '/api/characters/hero/resource', 'POST', checked)).json())
+        .replayed,
+      true,
+    );
+    assert.equal(
+      (await (await request('owner', '/api/characters/hero/prayer')).json()).pending,
+      null,
+    );
+    assert.equal(
+      (
+        await request('owner', '/api/characters/hero/undo', 'POST', {
+          operationId: checked.operationId,
+        })
+      ).status,
+      409,
+    );
+    const next = await request('owner', '/api/characters/hero/resource', 'POST', {
+      operationId: 'next-tabletop-request',
+      command: { kind: 'pray', beliefId: 'faith', confirmed: true },
+    });
+    assert.equal(next.status, 200);
+    assert.equal(JSON.parse(row(db).state).will, 0);
+    assert.equal(JSON.parse(row(db).sheet).Beliefs, 'faith , legacy-faith');
+  } finally {
+    db.close();
+  }
+});
+
+test('a paid prayer must be settled before paying for another in battle', async () => {
+  const { db, request } = await setup();
+  try {
+    addCampaignDefinitions(db);
+    db.raw.exec("UPDATE characters SET sheet=json_set(sheet,'$.Beliefs','faith') WHERE id='hero'");
+    const channel = '/api/characters/hero/resource';
+    const chosen = { beliefId: 'faith', confirmed: true };
+    assert.equal(
+      (
+        await request('owner', channel, 'POST', {
+          operationId: 'cross-outside-pray',
+          command: { kind: 'pray', ...chosen },
+        })
+      ).status,
+      200,
+    );
+    let sequence = 0;
+    let battle;
+    async function step(who, action, extra, expected = 200) {
+      const operationId = 'cross-battle-step-' + sequence++;
+      const response = await request(who, '/api/battle', 'POST', {
+        campaignId: 'active',
+        operationId,
+        action,
+        ...(battle && { battleId: battle.id, version: battle.version }),
+        ...extra,
+      });
+      assert.equal(response.status, expected);
+      if (response.ok) ({ battle } = await response.json());
+      return operationId;
+    }
+    await step('dm', 'start', { participantIds: ['hero'], dc: 12 });
+    await step('dm', 'initiative', { entries: [{ id: 'hero', total: 12 }] });
+    await step('dm', 'advance');
+    await step('owner', 'pray', { characterId: 'hero', ...chosen }, 409);
+    assert.equal(
+      (
+        await request('owner', channel, 'POST', {
+          operationId: 'cross-outside-result',
+          command: { kind: 'prayerResult', prayerId: 'cross-outside-pray', total: 8 },
+        })
+      ).status,
+      200,
+    );
+    const prayerId = await step('owner', 'pray', { characterId: 'hero', ...chosen });
+    await step('owner', 'prayerResult', { characterId: 'hero', prayerId, total: 7 });
+    await step('dm', 'end');
+    assert.equal(JSON.parse(row(db).state).will, 0);
   } finally {
     db.close();
   }
@@ -94,7 +207,7 @@ test('DM resource sliders are enforced by the API; old over-max values survive u
   }
 });
 
-test('team rest heals only the active campaign, clears wounds, preserves temp HP and does not replay after later damage', async () => {
+test('team rest heals only the active campaign, clears wounds and temp HP, and is replay-safe', async () => {
   const { db, request } = await setup();
   try {
     for (const id of ['hero', 'otherhero', 'oldhero'])
@@ -113,7 +226,7 @@ test('team rest heals only the active campaign, clears wounds, preserves temp HP
       );
       assert.equal(state.hp, 15);
       assert.equal(state.will, 2);
-      assert.equal(state.temp, 2);
+      assert.equal(state.temp, 0);
       assert.deepEqual(state.wounds, []);
     }
     assert.deepEqual(db.raw.prepare("SELECT * FROM characters WHERE id='oldhero'").get(), old);

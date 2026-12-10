@@ -2,10 +2,14 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { gameplayPreview } from './fixtures/gameplay-preview.mjs';
 import { startPrayer, finishPrayer } from './fixtures/prayer-actions.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const fixture = await gameplayPreview({ extraChoices: true });
+fixture.db.raw.exec(
+  "UPDATE characters SET sheet=json_set(sheet,'$.Beliefs','faith , fb43faea , 368c14c1') WHERE id='hero'",
+);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
   headless: true,
@@ -23,7 +27,8 @@ async function open(viewport = { width: 1500, height: 1000 }, options = {}) {
   await page.waitForSelector('#refreshLive');
   return { context, page };
 }
-const capture = (page, name) => page.screenshot({ path: new URL(name + '.png', out).pathname });
+const capture = (page, name) =>
+  page.screenshot({ path: fileURLToPath(new URL(name + '.png', out)) });
 async function singleRail(page) {
   const layout = await page.locator('.adventure-toolbar').evaluate((el) => ({
     height: el.getBoundingClientRect().height,
@@ -139,7 +144,7 @@ try {
   const resourceScroll = await page.locator('#status').evaluate((el) => el.scrollTop);
   await page.click('[data-settle="0"]');
   await page.waitForFunction(
-    () => window.ORIA.state.characters.hero.hp === 9 && !document.querySelector('#hit').disabled,
+    () => window.ORIA.state.characters.hero.hp === 8 && !document.querySelector('#hit').disabled,
   );
   const scrollAfter = await page
     .locator('#status')
@@ -162,6 +167,7 @@ try {
   assert((await page.locator('#manageMessage').textContent()).includes('有效'));
   await page.fill('[data-weapon-quantity="blade"]', '2');
   await page.click('[data-loadout-belief="fb43faea"]');
+  await page.click('[data-loadout-belief="fb43faea"]');
   const vow = await page.locator('[data-loadout-belief="fb43faea"]').evaluate((card) => {
     const animation = card
       .getAnimations()
@@ -180,6 +186,7 @@ try {
       .locator('[data-chosen-belief="fb43faea"]')
       .evaluate((el) => el.getAnimations().length > 0),
   );
+  await page.click('[data-loadout-belief="368c14c1"]');
   await page.click('[data-loadout-belief="368c14c1"]');
   assert.equal(await page.getAttribute('[data-loadout-belief="fb43faea"]', 'aria-pressed'), 'true');
   assert.equal(await page.locator('[data-chosen-belief]').count(), 3);
@@ -298,14 +305,14 @@ try {
       .get().n,
     1,
   );
-  // A last will point still produces full-brightness sparks even though prayer disables.
+  // Spending the last will point still unlocks the pending check.
   await page.click('#character');
   await page.selectOption('#character', 'hero');
   await startPrayer(page);
   await page.waitForFunction(
     () => window.ORIA.state.characters.hero.will === 0 && document.querySelector('.prayer-spark'),
   );
-  assert(await page.isDisabled('#pray'));
+  assert(!(await page.isDisabled('#pray')));
   assert(
     await page
       .locator('.prayer-card[aria-pressed="true"]')
@@ -349,6 +356,9 @@ try {
   await mobile.page.locator('[data-loadout-belief="368c14c1"]').scrollIntoViewIfNeeded();
   await capture(mobile.page, 'mobile-beliefs');
   await mobile.context.close();
+  fixture.db.raw.exec(
+    "UPDATE characters SET sheet=json_set(sheet,'$.Beliefs','faith , fb43faea , 368c14c1') WHERE id='hero'",
+  );
   const reduced = await open({ width: 1000, height: 800 }, { reducedMotion: 'reduce' });
   const beforeReduced = await reduced.page.evaluate(() => window.ORIA.state.characters.hero.hp);
   await reduced.page.fill('#damage', '1');
@@ -371,11 +381,37 @@ try {
     0,
   );
   await reduced.context.close();
+  fixture.db.raw.exec(
+    "UPDATE characters SET state=json_remove(json_set(state,'$.hp',0,'$.temp',2,'$.wounds',json('[2,4]')),'$.deathSaves','$.dead','$.exhaustion') WHERE id='hero'",
+  );
+  const health = await open({ width: 1360, height: 1000 }, { reducedMotion: 'reduce' });
+  await health.page.click('#temp');
+  await health.page.fill('#tempAmount', '3');
+  await health.page.fill('#tempSource', '測試護盾');
+  await health.page.click('#replaceTemp');
+  await health.page.waitForFunction(
+    () => window.ORIA.state.characters.hero.temp === 3 && !document.querySelector('#hit').disabled,
+  );
+  assert.match(await health.page.locator('#status').innerText(), /測試護盾/);
+  await health.page.fill('#deathRoll', '1');
+  await health.page.click('#deathSave');
+  await health.page.waitForFunction(
+    () =>
+      window.ORIA.state.characters.hero.deathSaves?.failures === 2 &&
+      !document.querySelector('#deathSave').disabled,
+  );
+  await capture(health.page, 'death-saves');
+  await health.page.click('#stabilize');
+  await health.page.waitForFunction(
+    () => window.ORIA.state.characters.hero.hp === 2 && !document.querySelector('#hit').disabled,
+  );
+  assert.equal(await health.page.locator('[data-settle]').count(), 0);
+  await health.context.close();
   assert.deepEqual(errors, []);
   console.log(
     'UI refinement QA passed: visible shake/sparks, one-row toolbar, selection payloads/keyboard, tabbed quantities, portraits/vows, mobile overflow and reduced motion.',
   );
-  console.log('Screenshots: ' + out.pathname);
+  console.log('Screenshots: ' + fileURLToPath(out));
 } finally {
   await browser.close();
   await fixture.close();

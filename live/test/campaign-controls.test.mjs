@@ -11,10 +11,13 @@ const row = (db) => db.raw.prepare("SELECT * FROM characters WHERE id='hero'").g
 const loadout = (request, actor, body) =>
   request(actor, '/api/characters/hero/loadout', 'PATCH', body);
 
-test('owner can carry multiple identical weapons and change multiple beliefs without recalculating stats', async () => {
+test('owner can carry multiple identical weapons and retain multiple beliefs without recalculating stats', async () => {
   const { db, request } = await setup();
   try {
     addCampaignDefinitions(db);
+    db.raw.exec(
+      "UPDATE characters SET sheet=json_set(sheet,'$.Beliefs','faith , other-faith') WHERE id='hero'",
+    );
     const before = row(db);
     const response = await loadout(request, 'owner', {
       version: 0,
@@ -71,6 +74,7 @@ test('loadout rejects foreign ownership, readers, inactive campaign, stale versi
   const { db, request } = await setup();
   try {
     addCampaignDefinitions(db);
+    db.raw.exec("UPDATE characters SET sheet=json_set(sheet,'$.Beliefs','faith') WHERE id='hero'");
     for (const actor of ['other', 'reader'])
       assert.equal(
         (await loadout(request, actor, { version: 0, weapons: [{ id: 'blade', quantity: 2 }] }))
@@ -180,6 +184,7 @@ test('DM resource edits permit negative HP, respect maxima, retain wounds and su
     db.raw.prepare("UPDATE characters SET state=? WHERE id='hero'").run(JSON.stringify(old));
     const body = {
       operationId: 'dm-adjust-resource',
+      version: row(db).version,
       command: { kind: 'adjust', hp: -12, will: 2 },
     };
     const first = await request('dm', '/api/characters/hero/resource', 'POST', body);
@@ -194,6 +199,14 @@ test('DM resource edits permit negative HP, respect maxima, retain wounds and su
     ).json();
     assert.equal(replay.replayed, true);
     assert.equal(replay.version, 1);
+    const stale = await request('dm', '/api/characters/hero/resource', 'POST', {
+      ...body,
+      operationId: 'dm-stale-draft',
+      command: { kind: 'adjust', hp: 10 },
+    });
+    assert.equal(stale.status, 409);
+    assert.equal(row(db).version, result.version);
+    assert.equal(JSON.parse(row(db).state).hp, -12);
     assert.equal(
       (await request('dm', '/api/characters/hero/undo', 'POST', { operationId: body.operationId }))
         .status,
@@ -251,6 +264,51 @@ test('players cannot forge DM resource changes; invalid inputs and a revoked DM 
     );
     assert.deepEqual(row(db), before);
     assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM operations').get().n, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('published information gets CURRENT metadata while the site owner can still edit the stable page', async () => {
+  const { db, request } = await setup();
+  try {
+    const infoId = '17512122';
+    db.raw.exec("INSERT INTO site_owner VALUES(1,'owner',1)");
+    db.raw.prepare("INSERT INTO ruleset_releases VALUES('1.1',?)").run('1'.repeat(64));
+    db.raw.prepare("INSERT INTO ruleset_content VALUES('1.1','info',?,?)").run(
+      infoId,
+      JSON.stringify({
+        category: 'character',
+        slug: 'stats',
+        keywords: '["HP"]',
+        related_info_ids: ['ee4320ee'],
+      }),
+    );
+    const archive = async () =>
+      (await (await request('reader', '/api/bootstrap')).json()).data.info;
+    assert.equal((await archive()).find((row) => row.system_id === infoId).slug, undefined);
+    db.raw.prepare("INSERT INTO archive_info_ruleset VALUES(?,'1.1')").run(infoId);
+    const linked = (await archive()).find((row) => row.system_id === infoId);
+    assert.equal(linked.slug, 'stats');
+    assert.deepEqual(linked.keywords, ['HP']);
+    assert.deepEqual(linked.related_info_ids, ['ee4320ee']);
+    const console = await (await request('owner', '/api/owner/bootstrap')).json();
+    const entry = console.catalog.find((item) => item.kind === 'info' && item.id === infoId);
+    const payload = { ...entry.payload, Content: '測試調整' };
+    const saved = await request('owner', '/api/owner/content', 'POST', {
+      kind: 'info',
+      id: infoId,
+      version: entry.version,
+      payload,
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(
+      (await archive()).find((row) => row.system_id === infoId),
+      {
+        ...linked,
+        Content: '測試調整',
+      },
+    );
   } finally {
     db.close();
   }

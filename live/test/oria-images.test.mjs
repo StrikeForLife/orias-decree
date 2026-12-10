@@ -2,12 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
-import { BELIEF_KEYS } from '../../dist/lore-colours.mjs';
+import { BELIEF_KEYS, beliefKey, originKey } from '../../dist/lore-colours.mjs';
+
+const humanistBeliefs = [
+  ['e6050c0f', '佩拉紀亞', 'velarchia'],
+  ['db609a82', '伊索尼斯', 'exoris'],
+  ['5cd1d426', '德米黛菲亞', 'demidelfia'],
+  ['04dba4ed', '涻納聯合研究院', 'surf'],
+];
+
+test('humanist beliefs use their faction background colours and keep the generic illustration', () => {
+  for (const [id, faction, key] of humanistBeliefs) {
+    assert.equal(beliefKey(id), key);
+    assert.equal(beliefKey(id), originKey(faction));
+    assert.equal(BELIEF_KEYS[id], undefined);
+  }
+  assert.equal(beliefKey('e9ba87fb'), 'neutral');
+  assert.equal(beliefKey('fb43faea'), 'freedom');
+});
 
 test('all Oria introductions resolve to a complete PNG; unknown beliefs have no portrait', async () => {
   const source = await fs.readFile(new URL('../../dist/app.js', import.meta.url), 'utf8');
   const detail = source.slice(
-    source.indexOf('function beliefDetail('),
+    source.indexOf('function beliefDisplay('),
     source.indexOf('function beliefTile('),
   );
   for (const id of [...Object.keys(BELIEF_KEYS), 'unknown']) {
@@ -21,6 +38,8 @@ test('all Oria introductions resolve to a complete PNG; unknown beliefs have no 
     vm.runInNewContext(`${detail}\nbeliefDetail(id);`, {
       id,
       BELIEF_KEYS,
+      beliefKey,
+      data: { school: [] },
       find: () => ({ Name: '測試神祇 Test', Title: '測試尊稱' }),
       chineseName: () => '測試神祇',
       esc: (s) => s ?? '',
@@ -44,7 +63,7 @@ test('all Oria introductions resolve to a complete PNG; unknown beliefs have no 
 test('belief tabs reuse each Oria portrait as decorative art and retain the belief click target', async () => {
   const source = await fs.readFile(new URL('../../dist/app.js', import.meta.url), 'utf8');
   const tile = source.slice(
-    source.indexOf('function beliefTile('),
+    source.indexOf('function beliefDisplay('),
     source.indexOf('function backgroundView('),
   );
   for (const id of [...Object.keys(BELIEF_KEYS), 'unknown']) {

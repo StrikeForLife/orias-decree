@@ -1,11 +1,13 @@
 const { api } = await import('./api.js');
+const { pickableSpells, schoolSelectionOpen } = await import('./rules.mjs');
+const { createBattleView } = await import('./battle.js');
 let live = window.ORIA,
   data = live.data;
 const find = (table, id) => (data[table] || []).find((r) => r.system_id === id) || {};
 let campaign = data.campaign.find((r) => r.Status === 'TRUE'),
   characters = data.character.filter((r) => r.Campaign === campaign?.system_id),
   state = live.state,
-  page = '角色',
+  page = location.hash === '#battle' && ['player', 'dm'].includes(live.role) ? '戰鬥' : '角色',
   tab = '冒險裝備',
   selected =
     characters.find((r) => live.permissions[r.system_id]?.owner)?.system_id ||
@@ -14,6 +16,18 @@ let campaign = data.campaign.find((r) => r.Status === 'TRUE'),
   editing = null,
   pending = false,
   retryOperation = null;
+const battleView = createBattleView({
+  esc,
+  characters: () => characters,
+  styleMember: (node, id) => paintLore(node, classKeys(find('character', id).Class)),
+  stateFor,
+  reloadCharacterState: reloadLive,
+});
+const battleTab = document.createElement('button');
+battleTab.dataset.page = '戰鬥';
+battleTab.textContent = '戰鬥追蹤器';
+battleTab.setAttribute('aria-label', '戰鬥追蹤器');
+$('.archive-banner nav').append(battleTab);
 function toast(s) {
   $('#toast').textContent = s;
   $('#toast').style.display = 'block';
@@ -85,25 +99,26 @@ async function mutate(fn, command) {
   if (pending || !perm().edit) return;
   const id = selected,
     before = structuredClone(current()),
-    operationId = crypto.randomUUID();
+    operationId = crypto.randomUUID(),
+    version = ['settle', 'deathSave'].includes(command.kind) ? perm(id).version : undefined;
   fn(current());
   pending = true;
   saved('儲存中…');
   render();
-  await commitResource(id, before, operationId, command);
+  await commitResource(id, before, operationId, command, version);
 }
-async function commitResource(id, before, operationId, command) {
+async function commitResource(id, before, operationId, command, version) {
   pending = true;
   let feedback = null,
     committed = null;
   try {
     const result = await api(`/api/characters/${id}/resource`, {
       method: 'POST',
-      body: { operationId, command },
+      body: { operationId, command, version },
     });
     state.characters[id] = result.state;
     live.permissions[id].version = result.version;
-    undo = { selected: id, operationId };
+    undo = command.kind === 'pray' ? null : { selected: id, operationId };
     retryOperation = null;
     $('#retrySave').hidden = true;
     if (!result.replayed) feedback = command.kind;
@@ -111,10 +126,19 @@ async function commitResource(id, before, operationId, command) {
     saved();
   } catch (e) {
     state.characters[id] = before;
-    retryOperation = { id, before, operationId, command };
-    saved('儲存未確認 · 請重試');
+    if (command.kind === 'pray' && e.status >= 400 && e.status < 500) {
+      retryOperation = null;
+      saved('祈禱未儲存');
+    } else if (version !== undefined && e.status === 409) {
+      retryOperation = null;
+      saved('結算未儲存 · 請重新確認');
+      await reloadLive().catch(() => {});
+    } else {
+      retryOperation = { id, before, operationId, command, version };
+      saved('儲存未確認 · 請重試');
+    }
     toast(e.message);
-    $('#retrySave').hidden = false;
+    $('#retrySave').hidden = !retryOperation;
   } finally {
     pending = false;
     render();
@@ -170,9 +194,10 @@ function queuePrivate(id, field, value) {
 }
 function protectUI() {
   const p = perm();
-  for (const id of ['hit', 'temp', 'pray', 'stabilize'])
-    if ($('#' + id))
-      $('#' + id).disabled = pending || !p.edit || (id === 'pray' && current().will < 1);
+  battleTab.hidden = !['player', 'dm'].includes(live.role);
+  for (const id of ['hit', 'temp', 'replaceTemp', 'consumeTemp', 'pray', 'stabilize', 'deathSave'])
+    if ($('#' + id)) $('#' + id).disabled = pending || !p.edit;
+  if ($('#pray')) $('#pray').textContent = '祈禱與檢定';
   if ($('#undo')) $('#undo').disabled = pending || !p.edit || undo?.selected !== selected;
   $$('[data-settle],[data-stop]').forEach((b) => (b.disabled = pending || !p.edit));
   for (const key of ['inventory', 'general'])
@@ -229,7 +254,7 @@ $('#refreshLive').onclick = () =>
 $('#retrySave').onclick = async () => {
   if (!retryOperation) return;
   const r = retryOperation;
-  await commitResource(r.id, r.before, r.operationId, r.command);
+  await commitResource(r.id, r.before, r.operationId, r.command, r.version);
   $('#retrySave').hidden = !!retryOperation ? false : true;
 };
 $('#logout').onclick = async () => {

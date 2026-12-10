@@ -139,18 +139,25 @@ export async function gameplayPreview({ extraChoices = false } = {}) {
   };
   const server = http.createServer(async (req, res) => {
     try {
-      const actor = new URL(req.url, env.APP_ORIGIN).pathname.match(
-        /^\/__qa\/actor\/(owner|other|dm|reader)$/,
-      )?.[1];
+      const url = new URL(req.url, env.APP_ORIGIN);
+      const actor = url.pathname.match(/^\/__qa\/actor\/(owner|other|dm|reader)$/)?.[1];
       if (actor) {
+        db.raw
+          .prepare('UPDATE sessions SET expires_at=? WHERE user_id=?')
+          .run(Date.now() + 1000000, actor);
         res.writeHead(303, {
-          Location: '/',
+          Location: url.searchParams.get('view') === 'battle' ? '/#battle' : '/',
           'Set-Cookie':
             'oria_session=' +
             Buffer.from(actor).toString('hex').padEnd(64, '0') +
             '; Path=/; HttpOnly; SameSite=Strict',
         });
         res.end();
+        return;
+      }
+      if (url.pathname === '/api/auth/config' && req.method === 'GET') {
+        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '本機預覽請使用聊天中的測試角色連結進入。' }));
         return;
       }
       const chunks = [];

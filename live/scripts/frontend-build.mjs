@@ -25,7 +25,20 @@ let lastRenderedCharacter = selected;
 render = function () {
   const resourceScroll = $('#status').scrollTop;
   syncCharacterSelection();
-  if (!selected) {
+  $('#workspace').classList.toggle('battle-layout', page==='戰鬥');
+  if(page!=='戰鬥') {
+    battleView.hide();
+    if(location.hash==='#battle') history.replaceState(null,'',location.pathname+location.search);
+  }
+  if(page==='戰鬥') {
+    if(location.hash!=='#battle') history.replaceState(null,'','#battle');
+    $$('[data-page]').forEach((button)=>button.classList.toggle('active',button.dataset.page===page));
+    if(selected) status();
+    else $('#status').innerHTML='';
+    $('#tabs').innerHTML='';
+    $('#title').textContent='戰鬥追蹤器';
+    battleView.show($('#content'));
+  } else if (!selected) {
     $('#status').innerHTML='<div class="empty">你尚未擁有目前戰役的角色。</div>';
     $('#tabs').innerHTML='';
     if(page==='典籍') codex();

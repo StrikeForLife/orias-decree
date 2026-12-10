@@ -285,6 +285,7 @@ test('API mutation sequence matches legacy reads, including stale CAS, replay, u
     // A second independent database exercises writes through the old-read adapter.
     const old = fixture();
     migrateAndCompare(old);
+    for (const d of [db, old]) applyFollowupMigrations(d);
     const handler = createHandler();
     for (const d of [db, old])
       d.raw
@@ -332,7 +333,10 @@ test('API mutation sequence matches legacy reads, including stale CAS, replay, u
         ['/api/characters/hero/undo', { operationId: 'damage-normalize' }],
         [
           '/api/characters/hero/resource',
-          { operationId: 'normalize-prayer', command: { kind: 'pray' } },
+          {
+            operationId: 'normalize-prayer',
+            command: { kind: 'pray', beliefId: 'faith', confirmed: true },
+          },
         ],
       ];
       for (const [index, [endpoint, body, method]] of actions.entries()) {
@@ -378,7 +382,34 @@ test('followup rehearsal preserves original columns and only permits the declare
   const db = fixture();
   try {
     migrateAndCompare(db);
-    assert.deepEqual(applyFollowupMigrations(db), ['0004_campaign_controls.sql']);
+    assert.deepEqual(applyFollowupMigrations(db), [
+      '0004_campaign_controls.sql',
+      '0005_ruleset_catalog.sql',
+      '0006_party_rest_requests.sql',
+      '0007_battle_lifecycle.sql',
+      '0008_battle_round_resources.sql',
+      '0009_battle_character_operations.sql',
+      '0010_character_activation.sql',
+      '0011_catalog_selection.sql',
+      '0012_character_belief_requests.sql',
+      '0013_archive_info_ruleset.sql',
+      '0014_spell_learning_permissions.sql',
+      '0015_battle_enchantments.sql',
+      '0016_battle_resonance_events.sql',
+      '0017_battle_duplex.sql',
+    ]);
+    db.raw
+      .prepare('INSERT INTO ruleset_releases(ruleset_version,source_sha256) VALUES(?,?)')
+      .run('1.1', 'a'.repeat(64));
+    db.raw
+      .prepare(
+        'INSERT INTO ruleset_content(ruleset_version,kind,content_id,payload) VALUES(?,?,?,?)',
+      )
+      .run('1.1', 'spell', 'staged-spell', '{"name":"Staged spell"}');
+    assert.equal(
+      db.raw.prepare("SELECT id FROM normalized_definitions WHERE id='staged-spell'").get(),
+      undefined,
+    );
     assert.equal(
       db.raw.prepare("SELECT quantity FROM character_weapons WHERE character_id='hero'").get()
         .quantity,

@@ -1,4 +1,4 @@
-# Match Prettier on Windows and CI; leave historical SQL migrations untouched.
+# Match Prettier on Windows and CI.
 *.js text eol=lf
 *.mjs text eol=lf
 *.css text eol=lf
@@ -7,3 +7,5 @@
 *.jsonc text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+# Preserve committed migration bytes on checkout, including line breaks inside SQL strings.
+live/migrations/*.sql text eol=lf

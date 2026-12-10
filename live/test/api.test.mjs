@@ -136,11 +136,11 @@ test('stale private edits and undo after subsequent change are rejected', async 
   );
   await request('owner', '/api/characters/hero/resource', 'POST', {
     operationId: 'pray-test-123',
-    command: { kind: 'pray' },
+    command: { kind: 'temp', amount: 3 },
   });
   await request('owner', '/api/characters/hero/resource', 'POST', {
     operationId: 'pray-test-456',
-    command: { kind: 'pray' },
+    command: { kind: 'temp', amount: 4 },
   });
   assert.equal(
     (await request('owner', '/api/characters/hero/undo', 'POST', { operationId: 'pray-test-123' }))
@@ -160,9 +160,9 @@ test('long rest is DM-only and replay-safe; restores health and will, clears wou
     operationId: 'damage-rest',
     command: { kind: 'damage', amount: 5, exempt: false },
   });
-  await request('owner', '/api/characters/hero/resource', 'POST', {
+  await request('dm', '/api/characters/hero/resource', 'POST', {
     operationId: 'pray-rest',
-    command: { kind: 'pray' },
+    command: { kind: 'adjust', will: 1 },
   });
   const body = { operationId: 'rest-test-123', campaignId: 'active' };
   assert.equal((await request('owner', '/api/admin/rest', 'POST', body)).status, 403);
@@ -253,6 +253,32 @@ test('locked future perks never reach the player bootstrap', async () => {
   assert.equal(dm.data.class[0]['Level 8 Perk'], 'LOCKED_SECRET');
   db.close();
 });
+test('school profiles expose reviewed CURRENT text independently of legacy locked perks', async () => {
+  const { db, request } = await setup();
+  try {
+    await addDefinitions(db);
+    db.raw.exec(`
+      INSERT INTO ruleset_releases VALUES('1.1',printf('%064d',1));
+      INSERT INTO ruleset_content VALUES
+        ('1.1','school','wind','{"school_id":"wind","學派描述":"公開概覽","passive_text":"公開被動","passive_source":"內部索引"}'),
+        ('1.1','school_perk','wind:8','{"等級":8,"能力名稱":"公開奧義","規則條文":"公開規則","來源":"內部索引"}'),
+        ('1.1','class_entrance','ranger:8','{"等級":8,"能力名稱":"導覽","規則條文":"導覽"}'),
+        ('1.1','class','ranger','{}');
+      INSERT INTO ruleset_links VALUES
+        ('1.1','school_perk','wind:8','school','school','wind'),
+        ('1.1','class_entrance','ranger:8','class','class','ranger');
+    `);
+    const outcome = await (await request('owner', '/api/bootstrap')).json();
+    assert.equal(outcome.data.school[0].reference.overview, '公開概覽');
+    assert.deepEqual(outcome.data.progression, [
+      { ownerId: 'wind', kind: 'school_perk', level: 8, name: '公開奧義', text: '公開規則' },
+    ]);
+    assert(!JSON.stringify(outcome).includes('內部索引'));
+    assert(!JSON.stringify(outcome).includes('LOCKED_SECRET'));
+  } finally {
+    db.close();
+  }
+});
 test('character creation validates stat budget and mandatory spell server-side', async () => {
   const { db, request } = await setup();
   await addDefinitions(db);
@@ -331,8 +357,8 @@ test('concurrent resource commands are rebased without losing a hit', async () =
   const row = await db.prepare("SELECT * FROM characters WHERE id='hero'").first(),
     st = JSON.parse(row.state);
   assert.equal(row.version, 2);
-  assert.equal(st.hp, 10);
-  assert.deepEqual(st.wounds, [1, 2]);
+  assert.equal(st.hp, 9);
+  assert.deepEqual(st.wounds, [1, 1]);
   db.close();
 });
 

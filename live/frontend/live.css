@@ -188,6 +188,7 @@
 }
 .vitality-chamber,
 .will-chamber,
+.death-chamber,
 .wound-chamber {
   position: relative;
   padding: 20px 12px 14px !important;
@@ -229,14 +230,447 @@
 .will-chamber .resource-heading {
   color: #ccb4ec;
 }
-.will-chamber .row b {
+.will-chamber .row b,
+.death-chamber .row b {
   font: 26px serif;
+}
+.will-chamber .row b {
   color: #d9c3f0;
+}
+.will-chamber #pray,
+.death-chamber #deathSave {
+  width: 100%;
+  margin-top: 10px;
 }
 .will-chamber #pray {
   border-color: #a98fca88;
   background: linear-gradient(125deg, #493c5d, #202a2e);
   color: #e3d1f4;
+}
+.death-chamber {
+  border-color: #ba969866 !important;
+  background: radial-gradient(ellipse at 50% 0, #97596b31, transparent 70%);
+}
+.death-chamber .resource-heading {
+  color: #edbcc2;
+}
+.death-chamber .death-success b,
+.death-chamber .death-stable {
+  color: #c7d5b1;
+}
+.death-chamber .death-failure b {
+  color: #edb5bb;
+}
+.death-chamber .death-stable {
+  text-align: center;
+  margin: 0;
+}
+.death-chamber #deathSave {
+  border-color: #ba969888;
+  background: linear-gradient(125deg, #563944, #24292d);
+  color: #f4d2d6;
+}
+.battle-resource-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.battle-resource-form label {
+  flex: 1 1 8rem;
+  margin: 0;
+  min-width: 0;
+}
+.battle-resource-form button {
+  flex: 0 0 auto;
+}
+.battle-workspace {
+  --battle-rule: color-mix(in srgb, var(--line) 72%, var(--accent));
+  --battle-frame: 3px 14px 3px 3px;
+}
+.battle-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.battle-notice {
+  color: var(--accent);
+  margin: 4px 0 10px;
+}
+.battle-notice:empty {
+  display: none;
+}
+.battle-resource-details {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding: 8px 0 0;
+}
+.battle-workspace summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.battle-workspace summary:hover {
+  color: var(--text);
+}
+.battle-resource-details ul {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+}
+.battle-resource-details li small {
+  display: block;
+  color: var(--muted);
+}
+.battle-named-form {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.battle-named-form p,
+.battle-named-form label {
+  margin: 0;
+  min-width: 0;
+}
+.battle-named-confirm:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.battle-named-confirm label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.battle-named-confirm input[type='checkbox'] {
+  width: auto;
+  margin: 0;
+}
+.battle-history {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--battle-rule);
+  border-radius: var(--battle-frame);
+  background: linear-gradient(135deg, #283436, #182326);
+  overflow-wrap: anywhere;
+}
+.battle-history > summary,
+.battle-summary h3,
+.battle-member h3 {
+  font:
+    600 19px/1.35 Georgia,
+    'Noto Serif TC',
+    serif;
+  margin: 0;
+}
+.battle-history[open] > summary {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.battle-history-toolbar,
+.battle-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.battle-history-toolbar label,
+.battle-history-toolbar select {
+  max-width: 100%;
+}
+.battle-history-events {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.battle-history-events li {
+  border-left: 2px solid var(--battle-rule);
+  background: #111b1e55;
+  margin-bottom: 6px;
+  padding: 7px 11px;
+}
+.battle-history-meta {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.battle-history-events p {
+  margin: 4px 0 0;
+}
+.battle-analysis [data-analysis-status]:empty {
+  display: none;
+}
+.battle-analysis-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 8px;
+}
+.battle-analysis-totals > div {
+  background: #172124;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 8px 10px;
+}
+.battle-analysis-totals dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.battle-analysis-totals dd {
+  color: var(--accent);
+  font:
+    600 23px/1.35 Georgia,
+    serif;
+  margin: 0;
+}
+.battle-analysis-table {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.battle-analysis-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.battle-analysis-table :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  padding: 5px 9px;
+  text-align: left;
+}
+.battle-analysis-table thead {
+  background: #192427;
+  color: var(--accent);
+}
+.dm-member-status {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px 12px 3px 3px;
+  background: #182427;
+}
+.dm-member-status > summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.dm-member-status .row {
+  margin-top: 8px;
+}
+#workspace.battle-layout {
+  grid-template-columns: minmax(12rem, 260px) minmax(0, 1fr);
+}
+#workspace.battle-layout #detail {
+  display: none;
+}
+@media (max-width: 700px) {
+  #workspace.battle-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #workspace.battle-layout > article {
+    grid-row: 1;
+  }
+}
+.battle-summary,
+.battle-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.battle-summary {
+  justify-content: space-between;
+  padding: 16px;
+  border: 1px solid var(--battle-rule);
+  border-radius: var(--battle-frame);
+  background:
+    linear-gradient(100deg, #183030 12%, #192427ec 78%),
+    url('patterns/forest.svg') center / 160px;
+}
+.battle-summary h3 {
+  color: var(--accent);
+}
+.battle-summary small,
+.battle-initiative-note {
+  color: var(--muted);
+}
+.battle-primary,
+.battle-resource-form button,
+.battle-named-confirm button {
+  background: linear-gradient(125deg, #3b483a, #283432);
+  border-color: var(--battle-rule);
+}
+.battle-alert {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 2px solid #c58f99;
+  background: #56394455;
+  color: #edb5bb;
+}
+.battle-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+  align-items: start;
+}
+.battle-roster > label,
+.battle-member {
+  border: 1px solid var(--line);
+  border-radius: var(--battle-frame);
+  min-width: 0;
+}
+.battle-member {
+  border-top-color: var(--lore-accent, var(--battle-rule));
+  overflow-wrap: anywhere;
+  background: linear-gradient(145deg, #263337, #1a2529 78%);
+}
+.battle-member-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px 12px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(ellipse at 0 0, var(--lore-fill, #384344), transparent 85%);
+}
+.battle-member-heading h3 {
+  color: var(--lore-light, var(--text));
+}
+.battle-member-heading .tag {
+  vertical-align: middle;
+  color: inherit;
+}
+.battle-initiative-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.battle-condition {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  color: #f0bcc5;
+  border: 1px solid #c58f9966;
+  border-radius: 3px;
+  font-size: 12px;
+}
+.battle-vitals {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  padding: 0 12px;
+  gap: 5px;
+  margin: 12px 0;
+}
+.battle-vitals > div {
+  --vital-color: #d5bd88;
+  padding: 5px 3px;
+  border: 1px solid color-mix(in srgb, var(--vital-color) 30%, transparent);
+  background: radial-gradient(
+    ellipse at top,
+    color-mix(in srgb, var(--vital-color) 16%, transparent),
+    transparent 85%
+  );
+  border-radius: 10px 10px 3px 3px;
+  color: var(--vital-color);
+  text-align: center;
+}
+.battle-vitals .battle-hp {
+  --vital-color: #efb0a2;
+}
+.battle-vitals .battle-temp {
+  --vital-color: #a8cce0;
+}
+.battle-vitals .battle-will {
+  --vital-color: #d9c3f0;
+}
+.battle-vitals dt,
+.battle-resources dt {
+  font-size: 12px;
+}
+.battle-vitals dd,
+.battle-resources dd {
+  margin: 0;
+  font:
+    600 19px/1.2 Georgia,
+    serif;
+}
+.battle-vitals dd small {
+  font-size: 12px;
+}
+.battle-vitals progress {
+  width: 75%;
+  height: 5px;
+  vertical-align: middle;
+  accent-color: var(--vital-color);
+}
+.battle-member-actions,
+.battle-initiative {
+  padding: 0 12px 12px;
+}
+.battle-member-prayer:not(:empty) {
+  padding: 0 12px 12px;
+}
+.battle-prayer [data-prayer-status]:empty {
+  display: none;
+}
+.battle-prayer [name='total'] {
+  max-width: 10rem;
+}
+.battle-roster > label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  background: #172124;
+  margin: 0;
+}
+.battle-roster > label input {
+  width: auto;
+  margin: 0;
+}
+.battle-workspace fieldset {
+  min-width: 0;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+}
+#battleStart {
+  padding: 12px 16px 16px;
+  background: #192427;
+  border: 1px solid var(--battle-rule);
+  border-radius: var(--battle-frame);
+}
+#battleStart input[type='number'] {
+  display: block;
+  max-width: 10rem;
+}
+.battle-initiative,
+.battle-resources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.battle-resources {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+  padding: 0 12px;
+  margin: 0 0 12px;
+  gap: 5px;
+}
+.battle-resources > div {
+  padding: 5px;
+  border: 1px solid #b4a67844;
+  border-radius: 3px;
+  background: #131e22;
+}
+.battle-resources > div:nth-child(-n + 3) {
+  color: #eed7a6;
+  background: #35352c;
+}
+.battle-resources > div.is-empty {
+  color: var(--muted);
 }
 .wound-chamber {
   border-radius: 3px;
@@ -365,6 +799,16 @@ dialog[open]::backdrop {
   border: 1px solid #a9925e66;
   background: linear-gradient(120deg, #a9925e10, transparent);
 }
+.info-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8em, 10em);
+  gap: 8px;
+}
+.info-article summary small {
+  margin-left: 0.65em;
+  font: 0.75em/1.5 sans-serif;
+  color: var(--muted);
+}
 .info-article summary {
   padding: 16px;
   cursor: pointer;
@@ -374,6 +818,14 @@ dialog[open]::backdrop {
 .info-article .prose {
   padding: 0 18px 20px;
   line-height: 1.9;
+}
+.info-article .prose :is(ul, ol) {
+  padding-inline-start: 1.6em;
+}
+.info-related {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 16px;
 }
 .weapon-quantity {
   color: var(--accent);
@@ -1054,6 +1506,38 @@ dialog[open]::backdrop {
   margin: 24px 0 0;
   padding: 5px 3px;
 }
+.dm-roster-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 10px 14px;
+  margin-top: 20px;
+  align-items: end;
+}
+.dm-roster-tools label {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+#dmMemberCount {
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding-block: 8px;
+}
+.dm-draft-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 7px 0;
+}
+.dm-draft-line:has([hidden]) {
+  display: none;
+}
+.dm-member-tabs [data-dm-tab-draft] {
+  color: var(--accent);
+}
 .dm-member-tabs button {
   flex: 0 0 auto;
   min-width: 130px;
@@ -1231,4 +1715,40 @@ dialog[open]::backdrop {
     border-left: 0;
     border-top: 1px solid #bba16c55;
   }
+}
+.belief-workflow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.belief-workflow-row > :first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.belief-workflow-row small {
+  display: block;
+  color: var(--muted);
+}
+[data-belief-status]:empty {
+  display: none;
+}
+.prayer-request {
+  display: grid;
+  gap: 6px;
+  max-width: 680px;
+  margin: 0 auto 14px;
+}
+.prayer-request label {
+  margin: 0;
+}
+.prayer-request input[type='checkbox'] {
+  width: auto;
+  margin: 0 5px 0 0;
+}
+.prayer-dialog [data-ritual-result] input {
+  display: block;
+  max-width: 10rem;
 }
