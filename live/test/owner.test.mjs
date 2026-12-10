@@ -102,6 +102,114 @@ async function fixture() {
 }
 const json = async (r) => ({ status: r.status, body: await r.json() });
 
+test('school artwork is owner-managed, validated against static assets, and removable', async () => {
+  const { db, env, call } = await fixture();
+  try {
+    const assetRequests = [];
+    env.ASSETS.fetch = (req) => {
+      const url = new URL(req.url);
+      assetRequests.push([req.method, url.origin, url.pathname]);
+      if (url.pathname === '/school-art/wind.png')
+        return new Response(null, { headers: { 'Content-Type': 'image/png' } });
+      return new Response(null, { headers: { 'Content-Type': 'text/html' } });
+    };
+    const owner = (await json(await call('keeper', '/api/owner/bootstrap'))).body;
+    const school = owner.catalog.find((item) => item.id === 'wind');
+    const art = {
+      image_ref: 'wind.png',
+      alt: '風中的學徒',
+      caption: '高地練習場',
+      focal_x: 76,
+      focal_y: 0,
+    };
+    const write = (actor, artwork, version = school.version) =>
+      call(actor, '/api/owner/content', {
+        id: school.id,
+        kind: school.kind,
+        version,
+        payload: { ...school.payload, artwork },
+      });
+    const read = async () =>
+      (await json(await call('player', '/api/bootstrap'))).body.data.school[0];
+    assert.equal((await write('dm', art)).status, 403);
+    for (const patch of [
+      { image_ref: 'https://example.com/wind.png' },
+      { image_ref: '../wind.png' },
+      { image_ref: 'wind.svg' },
+      { image_ref: 'wind.png\n' },
+      { alt: '' },
+      { focal_x: 101 },
+      { focal_y: '0' },
+      { note: 'not a public field' },
+    ])
+      assert.equal((await write('keeper', { ...art, ...patch })).status, 400);
+    assert.deepEqual(assetRequests, []);
+    assert.equal((await write('keeper', { ...art, image_ref: 'missing.png' })).status, 400);
+    assert.equal((await write('keeper', art)).status, 200);
+    assert.equal((await write('keeper', null)).status, 409);
+    assert.deepEqual(assetRequests[1], ['HEAD', env.APP_ORIGIN, '/school-art/wind.png']);
+    assert.deepEqual((await read()).artwork, art);
+    assert.equal((await write('keeper', null, school.version + 1)).status, 200);
+    const updated = await read();
+    assert.equal(updated.artwork, undefined);
+    assert.equal(updated['Main Spell'], 'core');
+    assert.equal(
+      db.raw.prepare("SELECT COUNT(*) n FROM owner_audit WHERE target='school:wind'").get().n,
+      2,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('staged bilingual belief labels are owner-only until saved, with the original record and links retained', async () => {
+  const { db, call } = await fixture();
+  try {
+    const id = 'faith';
+    const original = { system_id: id, Name: '舊名稱 Legacy Name', Title: '舊尊稱' };
+    const labels = {
+      name_zh: '新名稱',
+      name_en: 'New Name',
+      title_zh: '新尊稱',
+      title_en: 'New Title',
+    };
+    db.raw
+      .prepare("INSERT INTO definitions(kind,id,payload) VALUES('beliefs',?,?)")
+      .run(id, JSON.stringify(original));
+    db.raw.prepare("INSERT INTO ruleset_releases VALUES('1.1',?)").run('a'.repeat(64));
+    db.raw
+      .prepare("INSERT INTO ruleset_content VALUES('1.1','belief',?,?)")
+      .run(id, JSON.stringify({ ...labels, extra: 'review source only' }));
+    db.raw.exec("UPDATE characters SET sheet=json_set(sheet,'$.Beliefs','faith') WHERE id='hero'");
+    const owner = await (await call('keeper', '/api/owner/bootstrap')).json();
+    const belief = owner.catalog.find((entry) => entry.kind === 'beliefs' && entry.id === id);
+    assert.deepEqual(belief.currentLabels, labels);
+
+    async function publicBelief() {
+      return (await (await call('player', '/api/bootstrap')).json()).data.beliefs[0];
+    }
+    assert.deepEqual(await publicBelief(), original);
+    const payload = {
+      ...original,
+      'Name (Chinese)': labels.name_zh,
+      'Name (English)': labels.name_en,
+      'Title (Chinese)': labels.title_zh,
+      'Title (English)': labels.title_en,
+    };
+    const body = { kind: 'beliefs', id, version: belief.version, payload };
+    assert.equal((await call('dm', '/api/owner/content', body)).status, 403);
+    assert.equal((await call('keeper', '/api/owner/content', body)).status, 200);
+    assert.deepEqual(await publicBelief(), payload);
+    assert.equal(
+      db.raw.prepare("SELECT belief_id FROM character_beliefs WHERE character_id='hero'").get()
+        .belief_id,
+      id,
+    );
+  } finally {
+    db.close();
+  }
+});
+
 test('only the bound website owner can read or write console; DM and spoofed headers fail', async () => {
   const { db, call } = await fixture();
   try {

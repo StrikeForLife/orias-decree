@@ -1,6 +1,8 @@
 import { archiveInfo, ownerInfo } from './archive-info.mjs';
 import { fail } from './auth.mjs';
+import { enabledAt, selectionKinds } from './catalog-availability.mjs';
 import { integer, text, splitIds } from './game.mjs';
+import { schoolArtworkError, schoolArtworkPath } from '../../dist/school-artwork.mjs';
 
 const result = (body, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -95,9 +97,24 @@ const nameOf = (p) =>
 
 async function catalog(db) {
   return [
-    ...(await rows(db, 'SELECT * FROM normalized_definitions ORDER BY kind,id')).map((r) => ({
+    ...(
+      await rows(
+        db,
+        `SELECT n.*,${enabledAt('d')} enabled,
+        CASE WHEN r.content_id IS NOT NULL THEN json_object(
+          'name_zh',json_extract(r.payload,'$.name_zh'),'name_en',json_extract(r.payload,'$.name_en'),
+          'title_zh',json_extract(r.payload,'$.title_zh'),'title_en',json_extract(r.payload,'$.title_en')
+        ) END current_belief
+      FROM normalized_definitions n JOIN definitions d ON d.kind=n.kind AND d.id=n.id
+      LEFT JOIN ruleset_content r ON n.kind='beliefs' AND r.ruleset_version='1.1'
+        AND r.kind='belief' AND r.content_id=n.id
+      ORDER BY n.kind,n.id`,
+      )
+    ).map(({ current_belief, ...r }) => ({
       ...r,
+      enabled: selectionKinds.includes(r.kind) ? Boolean(r.enabled) : undefined,
       payload: JSON.parse(r.payload),
+      currentLabels: current_belief ? JSON.parse(current_belief) : undefined,
     })),
     ...(await archiveInfo(db, true)),
   ];
@@ -172,13 +189,21 @@ async function validatePayload(db, kind, id, p) {
     Object.entries(p).some(
       ([k, v]) =>
         k.length > 100 ||
-        (!['string', 'number', 'boolean'].includes(typeof v) && v !== null) ||
-        String(v).length > 80000,
+        (!(kind === 'school' && k === 'artwork') &&
+          ((v !== null && !['string', 'number', 'boolean'].includes(typeof v)) ||
+            (typeof v === 'string' && v.length > 80000))),
     ) ||
     JSON.stringify(p).length > 120000
   )
     fail(400, '內容欄位格式或長度無效');
   if (!String(p[nameFields[kind]] || '').trim()) fail(400, '請填寫中文名稱');
+  if (
+    kind === 'beliefs' &&
+    ['Name (Chinese)', 'Name (English)', 'Title (Chinese)', 'Title (English)'].some(
+      (key) => key in p && (typeof p[key] !== 'string' || p[key].length > 1000),
+    )
+  )
+    fail(400, '信念名稱及尊稱必須是 1000 字元以內的文字');
   const conditions = [];
   const check = async (k, target, required) => {
     if (!target) {
@@ -207,6 +232,8 @@ async function validatePayload(db, kind, id, p) {
     );
   };
   if (kind === 'school') {
+    const artworkError = p.artwork != null && schoolArtworkError(p.artwork);
+    if (artworkError) fail(400, artworkError);
     await check('class', p.Class, true);
     await check('beliefs', p.Belief, false);
     const spell = await check('spell', p['Main Spell'], false);
@@ -219,8 +246,10 @@ async function validatePayload(db, kind, id, p) {
 /** Guard selected character definitions at commit time, avoiding archive/create races. */
 export function selectionGuard(db, refs) {
   const checks = refs.map(
-    ([kind, id]) =>
-      `EXISTS(SELECT 1 FROM definitions WHERE kind=${q(kind)} AND id=${q(id)} AND archived=0)`,
+    ([kind, id, version, mustBeOpen]) =>
+      `EXISTS(SELECT 1 FROM definitions d WHERE kind=${q(kind)} AND id=${q(id)} AND archived=0
+        ${version === undefined ? '' : `AND version=${version}`}
+        ${mustBeOpen ? `AND ${enabledAt('d')}=1` : ''})`,
   );
   const id = 'select:' + crypto.randomUUID();
   return {
@@ -249,6 +278,79 @@ export async function ownerRoutes(req, env, s, path, b) {
       audit: await rows(db, 'SELECT * FROM owner_audit ORDER BY created_at DESC,id LIMIT 100'),
     });
   if (req.method === 'POST' && bodyIsInfo(path, b)) return ownerInfo(db, s, path, b, commit);
+  if (path === '/api/owner/content/availability' && req.method === 'POST') {
+    const { kind, id, version, enabled } = b ?? {};
+    if (
+      !selectionKinds.includes(kind) ||
+      typeof id !== 'string' ||
+      !/^[-\w]{1,100}$/.test(id) ||
+      typeof enabled !== 'boolean'
+    )
+      fail(400, '開放狀態操作無效');
+    integer(version, 0, Number.MAX_SAFE_INTEGER - 1);
+    const old = await statement(
+      db,
+      `SELECT d.*,${enabledAt('d')} enabled FROM definitions d WHERE kind=? AND id=? AND archived=0`,
+      kind,
+      id,
+    ).first();
+    if (!old) fail(404, '找不到此條目');
+    if (old.version !== version) fail(409, '內容已改變，請重新載入');
+    if (Boolean(old.enabled) === enabled) return result({ ok: true, version });
+    const conditions = [
+      `EXISTS(SELECT 1 FROM definitions d WHERE kind=${q(kind)} AND id=${q(id)}
+      AND archived=0 AND version=${version} AND payload=${q(old.payload)} AND ${enabledAt('d')}=${old.enabled})`,
+    ];
+    if (enabled && kind === 'school') {
+      const payload = JSON.parse(old.payload);
+      const confirmed = await statement(
+        db,
+        "SELECT selection_enabled FROM ruleset_availability WHERE ruleset_version='1.1' AND kind='school' AND definition_id=?",
+        id,
+      ).first();
+      const missing = [];
+      if (!payload.Class) missing.push('所屬職業');
+      if (!payload.Belief) missing.push('初始信念');
+      if (!payload['Main Spell']) missing.push('核心法術');
+      if (!confirmed?.selection_enabled) {
+        if (!String(payload.Desc || '').trim()) missing.push('學派描述');
+        if (!String(payload.Passive || '').trim()) missing.push('學派被動');
+        if (confirmed) missing.push('v1.1 開放確認');
+      }
+      if (missing.length) fail(409, '開放前請補齊：' + missing.join('、'));
+      conditions.push(...(await validatePayload(db, kind, id, payload)));
+      const core = await statement(
+        db,
+        "SELECT payload,version FROM definitions WHERE kind='spell' AND id=? AND archived=0",
+        payload['Main Spell'],
+      ).first();
+      if (!confirmed && !String(JSON.parse(core?.payload ?? '{}')['Spell Desc'] || '').trim())
+        fail(409, '開放前請補齊核心法術描述');
+      conditions.push(
+        `EXISTS(SELECT 1 FROM definitions WHERE kind='spell' AND id=${q(payload['Main Spell'])} AND archived=0 AND payload=${q(core?.payload ?? null)})`,
+      );
+    }
+    await commit(
+      db,
+      s,
+      conditions,
+      [
+        statement(db, 'UPDATE definitions SET version=version+1 WHERE kind=? AND id=?', kind, id),
+        statement(
+          db,
+          'INSERT INTO catalog_selection_flags(kind,id,enabled) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET enabled=excluded.enabled',
+          kind,
+          id,
+          Number(enabled),
+        ),
+      ],
+      'content.availability',
+      kind + ':' + id,
+      { enabled: Boolean(old.enabled) },
+      { enabled },
+    );
+    return result({ ok: true, version: version + 1 });
+  }
   if (path === '/api/owner/content' && req.method === 'POST') {
     const kind = text(b.kind, 30),
       id = text(b.id, 100),
@@ -261,11 +363,19 @@ export async function ownerRoutes(req, env, s, path, b) {
     if (old?.archived) fail(409, '請先從已刪除內容復原此條目');
     if (old ? b.version !== old.version : b.version !== null) fail(409, '內容已改變，請重新載入');
     const conditions = await validatePayload(db, kind, id, b.payload);
+    const prev = old ? JSON.parse(old.payload) : null;
+    const imageRef = kind === 'school' && b.payload.artwork?.image_ref;
+    if (imageRef && imageRef !== prev?.artwork?.image_ref) {
+      const asset = await env.ASSETS.fetch(
+        new Request(new URL(schoolArtworkPath(imageRef), req.url), { method: 'HEAD' }),
+      );
+      if (!asset.ok || asset.headers.get('Content-Type')?.split(';')[0] !== 'image/png')
+        fail(400, '找不到已收錄的法源道插畫');
+    }
     if (old) {
-      const prev = JSON.parse(old.payload),
-        changed = ['Class', 'School', 'Belief', 'Main Spell'].some(
-          (k) => (prev[k] || '') !== (b.payload[k] || ''),
-        );
+      const changed = ['Class', 'School', 'Belief', 'Main Spell'].some(
+        (k) => (prev[k] || '') !== (b.payload[k] || ''),
+      );
       if (changed) {
         const refs = await references(db, kind, id);
         if (refs.length)
@@ -299,6 +409,16 @@ export async function ownerRoutes(req, env, s, path, b) {
               id,
               JSON.stringify(b.payload),
             ),
+        ...(!old && selectionKinds.includes(kind)
+          ? [
+              statement(
+                db,
+                'INSERT INTO catalog_selection_flags(kind,id,enabled) VALUES(?,?,0)',
+                kind,
+                id,
+              ),
+            ]
+          : []),
       ],
       old ? 'content.update' : 'content.create',
       kind + ':' + id,

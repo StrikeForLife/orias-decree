@@ -42,6 +42,17 @@ export const BELIEF_KEYS = {
   '7d7ead1e': 'caprice',
   c0a684e4: 'strife',
 };
+// Humanist beliefs share faction swatches without requiring divine portrait assets.
+const HUMANIST_FACTIONS = {
+  e6050c0f: 'velarchia',
+  db609a82: 'exoris',
+  '5cd1d426': 'demidelfia',
+  '04dba4ed': 'surf',
+};
+export function beliefKey(id) {
+  if (Object.hasOwn(HUMANIST_FACTIONS, id)) return HUMANIST_FACTIONS[id];
+  return Object.hasOwn(BELIEF_KEYS, id) ? BELIEF_KEYS[id] : 'neutral';
+}
 export function originKey(branch = '') {
   return (
     [

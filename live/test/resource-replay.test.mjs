@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './fixtures/api-fixture.mjs';
+import { addCampaignDefinitions } from './fixtures/campaign-definitions.mjs';
 
 test('D1-style metadata includes trigger writes while SQL changes() remains the direct row count', async () => {
   const { db } = await setup();
@@ -27,13 +28,14 @@ test('D1-style metadata includes trigger writes while SQL changes() remains the 
 test('fresh damage, wound and prayer actions trigger feedback; only repeated operation IDs are replayed', async () => {
   const { db, request } = await setup();
   try {
+    addCampaignDefinitions(db);
     db.raw.exec(
-      "UPDATE characters SET state=json_set(state,'$.wounds',json('[2]')) WHERE id='hero'",
+      "UPDATE characters SET sheet=json_set(sheet,'$.Beliefs','faith'),state=json_set(state,'$.wounds',json('[2]')) WHERE id='hero'",
     );
     const commands = [
       { kind: 'damage', amount: 1, exempt: false },
       { kind: 'settle', index: 0 },
-      { kind: 'pray' },
+      { kind: 'pray', beliefId: 'faith', confirmed: true },
     ];
     let version = 0;
     for (const [i, command] of commands.entries()) {

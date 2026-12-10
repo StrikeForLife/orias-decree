@@ -17,6 +17,7 @@ const mime = {
   '.mjs': 'text/javascript',
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
 };
 const env = {
   DB: db,

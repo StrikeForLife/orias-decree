@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { gameplayPreview } from './fixtures/gameplay-preview.mjs';
 import { startPrayer, finishPrayer } from './fixtures/prayer-actions.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -24,7 +25,7 @@ async function open(actor, options = {}) {
   return { context, page };
 }
 const capture = (page, name) =>
-  page.screenshot({ path: new URL(name + '.png', output).pathname, fullPage: true });
+  page.screenshot({ path: fileURLToPath(new URL(name + '.png', output)), fullPage: true });
 try {
   const { context, page } = await open('owner');
   assert.deepEqual(await page.locator('#character option').allTextContents(), ['黎明行者']);
@@ -72,7 +73,9 @@ try {
   await page.click('[data-weapon-type="support"]');
   await page.click('[data-add-weapon="shield"]');
   await page.fill('[data-weapon-quantity="shield"]', '2');
-  await page.click('[data-loadout-belief="other-faith"]');
+  // New beliefs use the DM approval workflow, covered by character-beliefs.qa.mjs.
+  assert.equal(await page.locator('[data-loadout-belief="other-faith"]').count(), 0);
+  assert.equal(await page.getAttribute('[data-loadout-belief="faith"]', 'aria-pressed'), 'true');
   await page.click('#saveLoadout');
   await page.waitForFunction(() => !document.querySelector('#manageDialog').open);
   assert.equal(
@@ -208,7 +211,7 @@ try {
   console.log(
     'Browser QA passed: ownership, wounds, prayer sparks, weapon quantities, beliefs, reload states, creation colours/hover, info editor/XSS, DM adjustments and reduced motion.',
   );
-  console.log('Screenshots: ' + output.pathname);
+  console.log('Screenshots: ' + fileURLToPath(output));
 } finally {
   await browser.close();
   await fixture.close();

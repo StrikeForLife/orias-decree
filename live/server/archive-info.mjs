@@ -2,10 +2,23 @@ import { fail } from './auth.mjs';
 import { text } from './game.mjs';
 const stmt = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const payload = (row) => ({ system_id: row.id, Name: row.name, Content: row.content });
+const metadata = (row) =>
+  row.current && {
+    category: row.category,
+    slug: row.slug,
+    keywords: JSON.parse(row.keywords || '[]'),
+    related_info_ids: JSON.parse(row.related || '[]'),
+    ruleset_version: row.current,
+  };
 export async function archiveInfo(db, includeArchived = false) {
   const { results } = await db
     .prepare(
-      `SELECT * FROM archive_info ${includeArchived ? '' : 'WHERE archived=0'} ORDER BY position,id`,
+      `SELECT p.*,a.ruleset_version current,json_extract(r.payload,'$.category') category,
+       json_extract(r.payload,'$.slug') slug,json_extract(r.payload,'$.keywords') keywords,
+       json_extract(r.payload,'$.related_info_ids') related
+       FROM archive_info p LEFT JOIN archive_info_ruleset a ON a.info_id=p.id
+       LEFT JOIN ruleset_content r ON r.ruleset_version=a.ruleset_version AND r.kind='info' AND r.content_id=p.id
+       ${includeArchived ? '' : 'WHERE p.archived=0'} ORDER BY p.position,p.id`,
     )
     .all();
   return includeArchived
@@ -16,7 +29,7 @@ export async function archiveInfo(db, includeArchived = false) {
         version: row.version,
         archived: row.archived,
       }))
-    : results.map(payload);
+    : results.map((row) => ({ ...payload(row), ...metadata(row) }));
 }
 const response = (body, status = 200) =>
   new Response(JSON.stringify(body), {

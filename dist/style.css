@@ -1752,8 +1752,15 @@ body:before {
   color: var(--lore-accent);
   opacity: 0.65;
 }
-.belief-monument:hover {
+.belief-monument:is(:hover, :focus-visible) {
   border-color: var(--lore-light);
+  background: radial-gradient(
+    ellipse at 50% 15%,
+    color-mix(in srgb, var(--lore-fill) 88%, var(--lore-accent)),
+    #131d20 90%
+  );
+}
+.belief-monument:hover {
   transform: translateY(-2px);
 }
 .divine-heading {
@@ -1790,6 +1797,10 @@ body:before {
   font: 18px/1.7 serif;
   color: var(--lore-light);
   margin: 12px 0 20px;
+}
+.divine-title > span {
+  display: block;
+  font-size: 14px;
 }
 .divine-page {
   position: relative;
@@ -2344,5 +2355,171 @@ body:before {
   .belief-monument:hover:active,
   .belief-monument:is(:hover, :focus-visible, :active) .monument-portrait {
     transform: none;
+  }
+}
+.school-profile-dialog {
+  width: min(1060px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  color: var(--text);
+  border: 1px solid var(--lore-accent);
+  border-radius: 4px 18px 4px 4px;
+  background: var(--panel);
+}
+.school-profile-dialog::backdrop {
+  background: #090d10ce;
+}
+.school-artwork {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.school-profile-art {
+  margin: 0;
+}
+.school-profile-art .school-artwork {
+  height: clamp(200px, 38vw, 440px);
+}
+.school-profile-art figcaption {
+  padding: 8px clamp(14px, 4vw, 36px);
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.has-school-artwork .school-profile-hero {
+  min-height: 0;
+  padding-block: clamp(14px, 3vw, 34px);
+}
+.school-crest,
+.choice-crest {
+  position: relative;
+  overflow: hidden;
+}
+.school-crest .school-artwork,
+.choice-crest .school-artwork {
+  position: absolute;
+  inset: 0;
+}
+.school-profile-hero {
+  position: relative;
+  display: flex;
+  align-items: end;
+  min-height: clamp(210px, 34vh, 345px);
+  padding: clamp(22px, 5vw, 64px);
+  border-bottom: 1px solid var(--lore-accent);
+  background:
+    linear-gradient(24deg, var(--lore-fill) 12%, transparent 85%),
+    url('patterns/star.svg') center / cover,
+    var(--lore-fill);
+}
+.school-profile-close {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  height: 0;
+  margin: 0;
+  padding-inline: 14px;
+  pointer-events: none;
+}
+.school-profile-close button {
+  margin-top: 14px;
+  pointer-events: auto;
+}
+.school-profile-heading h2 {
+  margin: 0;
+  color: var(--lore-light);
+  font: clamp(32px, 6vw, 64px) / 1.25 serif;
+  overflow-wrap: anywhere;
+}
+.school-profile-heading p {
+  margin: 8px 0 0;
+}
+.school-profile-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.school-profile-identity span {
+  padding: 2px 10px;
+  border: 1px solid var(--lore-accent);
+  color: var(--lore-light);
+  border-radius: 3px;
+}
+.school-profile-body {
+  display: grid;
+  gap: 20px;
+  padding: clamp(14px, 4vw, 36px);
+}
+.school-profile-body section {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+}
+.school-profile-body h3,
+.school-profile-body h4 {
+  margin: 0 0 10px;
+  color: var(--lore-light);
+}
+.school-profile-basics,
+.school-profile-spells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.school-profile-spell {
+  border: 1px solid var(--line);
+  padding: 10px;
+}
+.school-profile-spell summary {
+  cursor: pointer;
+  color: var(--lore-light);
+}
+.school-profile-spell-body {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.school-progression-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
+.school-progression {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+.school-progression button {
+  padding: 8px 2px;
+}
+.school-progression button small {
+  display: block;
+}
+.school-progression button.is-unlocked {
+  color: var(--lore-light);
+  border-bottom-color: var(--lore-accent);
+}
+.school-progression button[aria-pressed='true'] {
+  border-color: var(--lore-light);
+  color: var(--lore-light);
+  background: var(--lore-fill);
+}
+.school-level-ability {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.school-level-meta,
+.profile-entry {
+  margin-top: 12px;
+}
+@media (max-width: 560px) {
+  .school-progression {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

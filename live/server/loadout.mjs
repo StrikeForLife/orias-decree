@@ -26,14 +26,10 @@ export async function changeLoadout(db, s, c, b) {
     b.weapons === undefined
       ? currentWeapons.map((w) => ({ id: w.weapon_id, quantity: w.quantity }))
       : b.weapons;
-  const beliefs = b.beliefs === undefined ? splitIds(sh.Beliefs) : b.beliefs;
-  if (
-    !Array.isArray(weapons) ||
-    weapons.length > 100 ||
-    !Array.isArray(beliefs) ||
-    beliefs.length > 20
-  )
-    fail(400, '裝備或信仰數量無效');
+  const knownBeliefs = splitIds(sh.Beliefs);
+  const beliefs = b.beliefs === undefined ? knownBeliefs : b.beliefs;
+  if (!Array.isArray(weapons) || weapons.length > 100 || !Array.isArray(beliefs))
+    fail(400, '裝備或信念格式無效');
   const ids = new Set();
   let total = 0;
   for (const w of weapons) {
@@ -50,18 +46,16 @@ export async function changeLoadout(db, s, c, b) {
   }
   if (total > 1000) fail(400, '武器總數超出範圍');
   if (
-    new Set(beliefs).size !== beliefs.length ||
-    beliefs.some((id) => typeof id !== 'string' || !/^[-\w]{1,100}$/.test(id))
+    b.beliefs !== undefined &&
+    (new Set(beliefs).size !== beliefs.length ||
+      beliefs.some((id) => typeof id !== 'string' || !knownBeliefs.includes(id)))
   )
-    fail(400, '信仰 ID 無效或重複');
-  const selectedRefs = [
-    ...weapons
-      .filter((w) => w.quantity > (current.get(w.id) || 0))
-      .map((w) => ({ kind: 'weapon', id: w.id, flag: 'Available' })),
-    ...beliefs
-      .filter((id) => !splitIds(sh.Beliefs).includes(id))
-      .map((id) => ({ kind: 'beliefs', id, flag: 'Enable' })),
-  ];
+    fail(400, '只能保留已取得的信念；新信念須由 DM 核准或授予');
+  const renouncing = knownBeliefs.some((id) => !beliefs.includes(id));
+  if (renouncing && c.owner_user_id !== s.user_id) fail(403, '只有角色擁有者可放棄信念');
+  const selectedRefs = weapons
+    .filter((w) => w.quantity > (current.get(w.id) || 0))
+    .map((w) => ({ kind: 'weapon', id: w.id, flag: 'Available' }));
   // One lookup and one transactional guard keep even a large loadout within
   // D1's per-request query budget. Snapshot payloads catch CLI edits too.
   const definitions = selectedRefs.length
@@ -89,12 +83,13 @@ export async function changeLoadout(db, s, c, b) {
   );
   const authorization = stmt(
     db,
-    "INSERT INTO owner_checks(id,ok) SELECT ?,CASE WHEN EXISTS(SELECT 1 FROM characters c JOIN campaigns p ON p.id=c.campaign_id JOIN access_grants a ON a.campaign_id=c.campaign_id AND a.user_id=? WHERE c.id=? AND c.version=? AND (a.role='dm' OR (p.active=1 AND a.role='player' AND c.owner_user_id=?))) THEN 1 ELSE 0 END",
+    "INSERT INTO owner_checks(id,ok) SELECT ?,CASE WHEN EXISTS(SELECT 1 FROM characters c JOIN campaigns p ON p.id=c.campaign_id JOIN access_grants a ON a.campaign_id=c.campaign_id AND a.user_id=? WHERE c.id=? AND c.version=? AND c.is_active=1 AND (a.role='dm' OR (p.active=1 AND a.role='player' AND c.owner_user_id=?)) AND (?=0 OR c.owner_user_id=a.user_id)) THEN 1 ELSE 0 END",
     guardId,
     s.user_id,
     c.id,
     expected,
     s.user_id,
+    Number(renouncing),
   );
   if (b.weapons !== undefined)
     sh.Weapons = weapons.flatMap((w) => Array(w.quantity).fill(w.id)).join(' , ');
