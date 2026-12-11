@@ -96,7 +96,7 @@ const edits = (c, s) => c.role === 'dm' || owns(c, s);
 async function requireDM(db, s, campaignId) {
   if ((await role(db, s.user_id, campaignId)) !== 'dm') fail(403, '此操作只限 DM');
 }
-async function definitions(db) {
+async function definitions(db, { publicText = false } = {}) {
   const out = { class: [], school: [], spell: [], weapon: [], beliefs: [], background: [] };
   for (const r of await all(
     db,
@@ -128,7 +128,25 @@ async function definitions(db) {
           pool: current.pool,
           access: current.learning_access,
         };
-        if (current['完整效果']) record.referenceEffect = current['完整效果'];
+      }
+      // Use reviewed v1.1 text in the player catalogue. Keep stored definitions
+      // intact for owner editing and for relationships and validation on writes.
+      if (publicText) {
+        const copyText = (field, value) => {
+          if (typeof value === 'string' && value.trim()) record[field] = value;
+        };
+        if (r.kind === 'class') {
+          copyText('Class Desc', current['職業描述']);
+        } else if (r.kind === 'school' && current.school_id === record.system_id) {
+          copyText('Desc', current['學派描述']);
+          copyText('Passive', current.passive_text);
+        } else if (r.kind === 'spell') {
+          copyText('Spell Name (Chinese)', current['法術名稱']);
+          copyText('Spell Name (English)', current['英文名稱']);
+          copyText('Spell Desc', current['完整效果']);
+          copyText('Target', current['距離、目標與範圍']);
+          copyText('actionSummary', current['行動成本與名額摘要']);
+        }
       }
     }
     Object.defineProperty(record, 'selectionRevision', { value: r.version });
@@ -216,7 +234,7 @@ async function bootstrap(db, s) {
       "SELECT 1 FROM access_grants WHERE user_id=? AND role='dm'",
       s.user_id,
     ).first());
-  const defs = await definitions(db),
+  const defs = await definitions(db, { publicText: true }),
     rows = campaign
       ? await all(
           db,
