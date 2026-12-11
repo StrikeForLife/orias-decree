@@ -101,20 +101,23 @@ async function catalog(db) {
       await rows(
         db,
         `SELECT n.*,${enabledAt('d')} enabled,
-        CASE WHEN r.content_id IS NOT NULL THEN json_object(
+        CASE WHEN r.kind='belief' THEN json_object(
           'name_zh',json_extract(r.payload,'$.name_zh'),'name_en',json_extract(r.payload,'$.name_en'),
           'title_zh',json_extract(r.payload,'$.title_zh'),'title_en',json_extract(r.payload,'$.title_en')
-        ) END current_belief
+        ) END current_belief,
+        CASE WHEN r.kind IN ('class','school','spell') THEN r.ruleset_version END current_display
       FROM normalized_definitions n JOIN definitions d ON d.kind=n.kind AND d.id=n.id
-      LEFT JOIN ruleset_content r ON n.kind='beliefs' AND r.ruleset_version='1.1'
-        AND r.kind='belief' AND r.content_id=n.id
+      LEFT JOIN ruleset_content r ON n.kind IN ('class','school','spell','beliefs')
+        AND r.ruleset_version='1.1' AND r.content_id=n.id
+        AND r.kind=CASE WHEN n.kind='beliefs' THEN 'belief' ELSE n.kind END
       ORDER BY n.kind,n.id`,
       )
-    ).map(({ current_belief, ...r }) => ({
+    ).map(({ current_belief, current_display, ...r }) => ({
       ...r,
       enabled: selectionKinds.includes(r.kind) ? Boolean(r.enabled) : undefined,
       payload: JSON.parse(r.payload),
       currentLabels: current_belief ? JSON.parse(current_belief) : undefined,
+      currentDisplay: current_display ?? undefined,
     })),
     ...(await archiveInfo(db, true)),
   ];

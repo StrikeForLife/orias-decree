@@ -496,6 +496,17 @@ export async function openOwnerConsole({ api, onChange = async () => {} }) {
     }
     $('#ownerEditor').innerHTML =
       `<form id="ownerContentForm"><div class="owner-editor-heading"><div><p class="owner-eyebrow">${current.version === null ? 'NEW ENTRY' : 'EDIT ARCHIVE'}</p><h2>${escape(short(current.payload))}</h2></div><span id="ownerDirty" class="owner-save-status">${dirty ? '尚未儲存' : current.archived ? '已刪除' : '已儲存'}</span></div><div class="owner-id">固定 ID · ${escape(current.id)}</div>${stale ? '<p class="owner-notice">伺服器已有新版本。這份草稿已保留，可以核對內容或放棄草稿後讀取最新版本。</p>' : ''}${current.archived ? '<div class="owner-notice">此內容已從典籍隱藏，可在下方復原。</div>' : '<p class="owner-help">名稱與效果文字可直接修改；已被引用的職業、法源道及核心法術關聯需另行遷移。效果文字不會自動重算角色數值。</p>'}<fieldset ${current.archived ? 'disabled' : ''}><div class="owner-fields">${schemas[kind].map((f) => field(f, current.payload)).join('')}</div></fieldset><div class="owner-actions">${current.archived ? '<button type="button" id="ownerRestore" data-owner-write>復原內容</button>' : '<button type="submit" class="owner-primary">儲存變更</button>'}${current.version !== null && !current.archived ? '<button type="button" id="ownerArchive" class="owner-danger" data-owner-write>刪除內容</button>' : ''}<button type="button" id="ownerDiscardDraft" ${dirty ? '' : 'hidden'}>放棄草稿</button><small>草稿保留於此分頁，重新整理會清除。</small></div></form>`;
+    if (current.currentDisplay && !current.archived) {
+      const fields = {
+        class: '職業介紹與已解鎖能力條文',
+        school: '法源道介紹與被動能力條文',
+        spell: '名稱、行動成本、目標與法術條文',
+      }[kind];
+      $('#ownerContentForm fieldset').insertAdjacentHTML(
+        'beforebegin',
+        `<p class="owner-notice">玩家介面的${fields}以 CURRENT v${escape(current.currentDisplay)} 為準。此處保留典籍原欄位供管理及校對。</p>`,
+      );
+    }
     if (current.version !== null && selectionStatus(current)) {
       const enabled = current.enabled !== false;
       $('#ownerContentForm fieldset').insertAdjacentHTML(

@@ -9,6 +9,15 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const output = new URL('../../.runtime/gameplay-ui/', import.meta.url);
 await fs.mkdir(output, { recursive: true });
 const fixture = await gameplayPreview();
+fixture.db.raw.exec(`
+  INSERT INTO ruleset_releases VALUES('1.1',printf('%064d',1));
+  INSERT INTO ruleset_content VALUES
+    ('1.1','class','ranger','{"職業描述":"新版職業介紹"}'),
+    ('1.1','school','wind','{"school_id":"wind","學派描述":"新版學派介紹","passive_text":"新版被動"}'),
+    ('1.1','spell','core','{"法術名稱":"新版核心法術","完整效果":"新版核心效果","行動成本與名額摘要":"新版行動成本","距離、目標與範圍":"新版目標"}'),
+    ('1.1','class_perk','ranger:1','{"等級":1,"能力名稱":"新版職業能力","規則條文":"新版能力條文"}');
+  INSERT INTO ruleset_links VALUES('1.1','class_perk','ranger:1','class','class','ranger');
+`);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
   headless: true,
@@ -29,6 +38,17 @@ const capture = (page, name) =>
 try {
   const { context, page } = await open('owner');
   assert.deepEqual(await page.locator('#character option').allTextContents(), ['黎明行者']);
+  await page.locator('#content [data-spell="core"]').click();
+  const details = page.locator('#detail');
+  await details.getByText('新版核心法術', { exact: true }).waitFor();
+  await details.getByText('新版行動成本', { exact: true }).waitFor();
+  await details.getByText('新版目標', { exact: true }).waitFor();
+  await details.getByText('新版核心效果', { exact: true }).waitFor();
+  await page.locator('#content [data-perk="1"]').click();
+  await details.getByText('新版能力條文', { exact: true }).waitFor();
+  await page.locator('#content [data-school="wind"]').click();
+  await details.getByText('新版學派介紹', { exact: true }).waitFor();
+  await details.getByText('新版被動', { exact: true }).waitFor();
   await page.click('[data-page="隊伍"]');
   await page.click('[data-teammate="otherhero"]');
   assert(
@@ -124,6 +144,8 @@ try {
       nodes.map((n) => getComputedStyle(n).getPropertyValue('--tone').trim()),
     );
   await page.click('#newCharacter');
+  await page.locator('#createSchool').getByText('新版學派介紹', { exact: true }).first().waitFor();
+  await page.locator('[data-pick="core"]').getByText('新版核心法術', { exact: true }).waitFor();
   assert.deepEqual(
     await page
       .locator('#manageDialog .stat-rune')
@@ -146,6 +168,8 @@ try {
   assert(await page.locator('#manageDialog').evaluate((d) => d.open));
   await page.click('#manageDialog [aria-label="關閉"]');
   await page.click('[data-page="典籍"]');
+  await page.fill('#codexSearch', '新版核心效果');
+  await page.locator('#content [data-spell="core"]').waitFor();
   await page.click('[data-archive="冒險須知"]');
   assert.equal(await page.locator('.info-article').count(), 10);
   await page.fill('#infoSearch', '意志系統');

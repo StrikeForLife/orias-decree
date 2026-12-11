@@ -300,6 +300,42 @@ test('school profiles expose reviewed CURRENT text independently of legacy locke
     db.close();
   }
 });
+test('the player catalogue uses CURRENT display text while preserving stored fields and spell identity', async () => {
+  const { db, request } = await setup();
+  try {
+    await addDefinitions(db);
+    const stored = db.raw
+      .prepare("SELECT payload FROM definitions WHERE kind='spell' AND id='core'")
+      .get().payload;
+    db.raw.exec(`
+      INSERT INTO ruleset_releases VALUES('1.1',printf('%064d',1));
+      INSERT INTO ruleset_content VALUES
+        ('1.1','class','ranger','{"職業描述":"新版職業介紹"}'),
+        ('1.1','school','wind','{"school_id":"wind","學派描述":"新版學派概覽","passive_text":"新版學派被動"}'),
+        ('1.1','spell','core','{"法術名稱":"新版法術名稱","英文名稱":"Current Spell","完整效果":"新版完整效果","距離、目標與範圍":"新版目標","行動成本與名額摘要":"新版行動成本","學派 ID":"wrong","決策及來源":"內部資料"}');
+    `);
+    const { data } = await (await request('owner', '/api/bootstrap')).json();
+    const spell = data.spell.find((entry) => entry.system_id === 'core');
+    assert.equal(data.class[0]['Class Desc'], '新版職業介紹');
+    assert.equal(data.school[0].Desc, '新版學派概覽');
+    assert.equal(data.school[0].Passive, '新版學派被動');
+    assert.equal(data.school[0]['Main Spell'], 'core');
+    assert.equal(spell['Spell Name (Chinese)'], '新版法術名稱');
+    assert.equal(spell['Spell Name (English)'], 'Current Spell');
+    assert.equal(spell['Spell Desc'], '新版完整效果');
+    assert.equal(spell.Target, '新版目標');
+    assert.equal(spell.actionSummary, '新版行動成本');
+    assert.equal(spell.School, 'wind');
+    assert(!JSON.stringify(spell).includes('內部資料'));
+    assert.equal(
+      db.raw.prepare("SELECT payload FROM definitions WHERE kind='spell' AND id='core'").get()
+        .payload,
+      stored,
+    );
+  } finally {
+    db.close();
+  }
+});
 test('character creation validates stat budget and mandatory spell server-side', async () => {
   const { db, request } = await setup();
   await addDefinitions(db);

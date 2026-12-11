@@ -60,7 +60,7 @@ function spellPicker(root, rows, core, initial, slots) {
   function tile(sp, selected) {
     const name = sp['Spell Name (Chinese)'] || sp.system_id,
       label = sp.system_id === core ? '✦ 核心' : selected ? '移除已選' : '加入';
-    return `<button type="button" class="spell-choice ${sp.system_id === core ? 'core-spell' : ''}" data-pick="${esc(sp.system_id)}" ${sp.system_id === core ? 'aria-disabled="true"' : ''} aria-pressed="${selected}" aria-label="${sp.system_id === core ? '核心' : selected ? '移除' : '選擇'}${esc(name)}"><strong>${esc(name)}</strong><small>${label}${eligible.has(sp.system_id) ? '' : ' · 既有習得，請核對資格'}</small><span>${esc(sp['Action Type'] || '')} · ${esc(sp.Target || '')}</span></button>`;
+    return `<button type="button" class="spell-choice ${sp.system_id === core ? 'core-spell' : ''}" data-pick="${esc(sp.system_id)}" ${sp.system_id === core ? 'aria-disabled="true"' : ''} aria-pressed="${selected}" aria-label="${sp.system_id === core ? '核心' : selected ? '移除' : '選擇'}${esc(name)}"><strong>${esc(name)}</strong><small>${label}${eligible.has(sp.system_id) ? '' : ' · 既有習得，請核對資格'}</small><span>${esc([spellTiming(sp).split('\n')[0], sp.Target].filter(Boolean).join(' · '))}</span></button>`;
   }
   paint();
   return () => [...chosen];
@@ -1393,7 +1393,7 @@ function wireSpellPreview(root) {
     const spell = find('spell', button.dataset.pick),
       school = find('school', spell.School),
       cl = find('class', school.Class);
-    preview.innerHTML = `<h3>${esc(spell['Spell Name (Chinese)'])}</h3><p class="muted">${esc(cl['Class Name (Chinese)'])} · ${esc(school['School Name (Chinese)'])}</p><p>${esc(spell['Action Type'] || '')} · ${esc(spell.Target || '')}</p><div class="prose">${esc(spell['Spell Desc'] || '尚未填寫法術描述')}</div>`;
+    preview.innerHTML = `<h3>${esc(spell['Spell Name (Chinese)'])}</h3><p class="muted">${esc(cl['Class Name (Chinese)'])} · ${esc(school['School Name (Chinese)'])}</p><div class="prose">${esc([spellTiming(spell), spell.Target].filter(Boolean).join('\n'))}</div><div class="prose">${esc(spell['Spell Desc'] || '尚未填寫法術描述')}</div>`;
     paintLore(preview, schoolKey(spell.School));
     if (!preview.matches(':popover-open')) preview.showPopover();
     preview.style.maxHeight = '';

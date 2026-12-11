@@ -296,6 +296,9 @@ function field(label, value) {
 function detailSection(label, value) {
   return `<section class="detail-section"><h3>${esc(label)}</h3><div class="prose">${esc(value || '資料來源尚未填寫內容。')}</div></section>`;
 }
+function spellTiming(spell) {
+  return String(spell.actionSummary || spell['Action Type'] || '');
+}
 function detailLayout(title, en, html) {
   $('#detail').classList.remove('lore-coloured');
   $('#detail').innerHTML =
@@ -426,12 +429,11 @@ function openSchoolProfile(id, character, opener) {
     (entry) => entry.ownerId === (entry.kind === 'class_perk' ? school.Class : id),
   );
   const currentLevel = character ? Number(character.Level) : null;
-  const spellEffect = (spell) => spell.referenceEffect || spell['Spell Desc'];
   const spellCard = (spell) =>
     `<details class="school-profile-spell"><summary>${esc(spell['Spell Name (Chinese)'])}</summary><div class="school-profile-spell-body">
       ${spell['Spell Name (English)'] ? `<small lang="en">${esc(spell['Spell Name (English)'])}</small>` : ''}
-      ${spell['Action Type'] ? `<p>${esc(spell['Action Type'])}</p>` : ''}${spell.Target ? `<p>${esc(spell.Target)}</p>` : ''}
-      ${spellEffect(spell) ? `<div class="prose">${esc(spellEffect(spell))}</div>` : ''}</div></details>`;
+      ${spellTiming(spell) ? `<div class="prose">${esc(spellTiming(spell))}</div>` : ''}${spell.Target ? `<p>${esc(spell.Target)}</p>` : ''}
+      ${spell['Spell Desc'] ? `<div class="prose">${esc(spell['Spell Desc'])}</div>` : ''}</div></details>`;
   const dialog = document.createElement('dialog');
   dialog.className = 'school-profile-dialog';
   dialog.setAttribute('aria-labelledby', 'schoolProfileTitle');
@@ -540,7 +542,7 @@ function spellDetail(x) {
   detailLayout(
     x['Spell Name (Chinese)'],
     x['Spell Name (English)'],
-    `<div class="detail-fields">${field('職業 Class', cl['Class Name (Chinese)'])}${field('法源道 School', school['School Name (Chinese)'])}${field('行動類型 Action', x['Action Type'])}${field('目標／範圍 Target', x.Target)}</div>${detailSection('法術效果 Description', x['Spell Desc'])}`,
+    `<div class="detail-fields">${field('職業 Class', cl['Class Name (Chinese)'])}${field('法源道 School', school['School Name (Chinese)'])}${x.actionSummary ? '' : field('行動類型 Action', spellTiming(x))}${field('目標／範圍 Target', x.Target)}</div>${x.actionSummary ? detailSection('行動成本與名額', spellTiming(x)) : ''}${detailSection('法術效果 Description', x['Spell Desc'])}`,
   );
   paintLore($('#detail'), schoolKey(x.School));
 }
@@ -651,6 +653,17 @@ function dashboard(r, s) {
     learned = ids(r.Spells),
     slots = spellCapacity(r).total,
     spellCount = `已學 ${learned.length} / ${slots ?? '待核對'}${slots !== null && learned.length > slots ? ' · 超量' : ''}`;
+  const publishedPerks = (data.progression || []).filter(
+    (perk) => perk.kind === 'class_perk' && perk.ownerId === r.Class,
+  );
+  const perks = publishedPerks.length
+    ? publishedPerks
+        .filter((perk) => perk.level <= Number(r.Level))
+        .sort((a, b) => a.level - b.level)
+    : Array.from({ length: Number(r.Level) }, (_, i) => ({
+        level: i + 1,
+        text: cl[`Level ${i + 1} Perk`],
+      })).filter((perk) => perk.text);
   $('#content').innerHTML =
     `<div class="folio-heading"><div><span class="eyebrow">READY FOR ADVENTURE</span><h2>冒險裝備</h2></div><span class="seal">${esc(r.Level)}<small>LEVEL</small></span></div>${identityCards(r)}<h3 class="stat-label">六項屬性</h3>${attributes(r)}<section class="loadout-block"><div class="row"><h3><i class="marker violet"></i>法術 Spell</h3><small>${esc(spellCount)}</small></div><div class="chips">${spellTags(
       data.spell.filter((x) => learned.includes(x.system_id)),
@@ -659,14 +672,10 @@ function dashboard(r, s) {
       data.weapon.filter((w) => ids(r.Weapons).includes(w.system_id)),
       ids(r.Weapons),
     )}</section><section class="loadout-block"><h3><i class="marker teal"></i>職業能力</h3><div class="chips">${
-      Array.from({ length: +r.Level }, (_, i) => ({
-        level: i + 1,
-        body: cl[`Level ${i + 1} Perk`],
-      }))
-        .filter((x) => x.body)
+      perks
         .map(
           (x) =>
-            `<button class="chip perk-chip" data-perk="${x.level}">❖ 等級 ${x.level} 能力</button>`,
+            `<button class="chip perk-chip" data-perk="${x.level}">❖ ${x.name ? esc(x.name) : `等級 ${x.level} 能力`}</button>`,
         )
         .join('') || '<small class="muted">已達等級的能力資料尚未填寫</small>'
     }</div></section><div class="campaign-tools"><section class="notebook"><h3>▣ 背包</h3><textarea id="inventory" rows="5" aria-label="背包" placeholder="裝備、道具與旅途所得…">${esc(s.inventory)}</textarea></section><section class="notebook"><div class="row"><h3>✎ 一般筆記</h3><button class="text-button" id="journalLink">場次日誌 ↗</button></div><textarea id="general" rows="5" aria-label="一般筆記" placeholder="線索、待辦與長期備忘…">${esc(s.general)}</textarea></section></div><div class="session-strip"><div><small>冒險日誌</small><p>為這次旅程留下一頁。</p></div><button id="newSession">＋ 新增</button><button id="resumeSession">繼續最近筆記</button></div>`;
@@ -680,15 +689,15 @@ function dashboard(r, s) {
     $('#characterSchoolGrowth').onclick = (event) =>
       openSchoolProfile(r.School, r, event.currentTarget);
   }
-  $$('[data-perk]').forEach(
-    (b) =>
-      (b.onclick = () =>
-        showDetail(
-          `等級 ${b.dataset.perk} · ${cl['Class Name (Chinese)']}`,
-          cl['Class Name (English)'],
-          cl[`Level ${b.dataset.perk} Perk`],
-        )),
-  );
+  $$('[data-perk]').forEach((b) => {
+    const perk = perks.find((item) => item.level === Number(b.dataset.perk));
+    b.onclick = () =>
+      showDetail(
+        `等級 ${perk.level} · ${perk.name || cl['Class Name (Chinese)']}`,
+        perk.english || cl['Class Name (English)'],
+        [perk.timing, perk.text].filter(Boolean).join('\n\n'),
+      );
+  });
   for (const key of ['inventory', 'general'])
     $('#' + key).oninput = (e) => {
       s[key] = e.target.value;
