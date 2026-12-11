@@ -213,6 +213,27 @@ test('configuration is fail-closed and private snapshots are not static assets',
   assert.equal((await handler(new Request(env.APP_ORIGIN + '/api/bootstrap'), env)).status, 401);
   db.close();
 });
+test('the Google login document sends only its origin as a cross-site referrer', async () => {
+  const handler = createHandler();
+  const env = {
+    ASSETS: {
+      fetch: (request) =>
+        new Response('fixture', {
+          headers: {
+            'Content-Type':
+              new URL(request.url).pathname === '/'
+                ? 'text/html; charset=utf-8'
+                : 'text/javascript',
+          },
+        }),
+    },
+  };
+  const login = await handler(new Request('https://oria.example/'), env);
+  const script = await handler(new Request('https://oria.example/boot.js'), env);
+  assert.equal(login.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+  assert.equal(script.headers.get('Referrer-Policy'), 'same-origin');
+  assert.equal(login.headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups');
+});
 async function addDefinitions(db) {
   for (const [kind, item] of [
     [

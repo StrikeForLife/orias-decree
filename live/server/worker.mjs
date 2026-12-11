@@ -945,7 +945,12 @@ export function createHandler(verifier = verifyGoogleToken) {
       const r = await env.ASSETS.fetch(req);
       const response = new Response(r.body, r);
       response.headers.set('X-Content-Type-Options', 'nosniff');
-      response.headers.set('Referrer-Policy', 'same-origin');
+      // Google Identity Services identifies the login document by its origin referrer.
+      const isHtml = /^text\/html(?:;|$)/i.test(response.headers.get('Content-Type') ?? '');
+      response.headers.set(
+        'Referrer-Policy',
+        isHtml ? 'strict-origin-when-cross-origin' : 'same-origin',
+      );
       response.headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
       response.headers.set(
         'Content-Security-Policy',
